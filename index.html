@@ -296,13 +296,18 @@ export function createViewer(cfg){
     t.flipY=false;t.colorSpace=THREE.NoColorSpace;t.wrapS=THREE.RepeatWrapping;
     const big=t.image.width>4096;t.generateMipmaps=!big;t.minFilter=big?THREE.LinearFilter:THREE.LinearMipmapLinearFilter;t.anisotropy=big?1:Math.min(8,r.capabilities.getMaxAnisotropy());
     t.needsUpdate=true;r.initTexture(t);if(t.image&&t.image.close)t.image.close();return t}
-  function tex(p){const k=kOf(p);if(cache.has(k))return cache.get(k);
-    const pm=decoding.then(()=>decode(p));decoding=pm.catch(()=>{});pm.then(t=>{ready.add(k);upgrade(p,t)},()=>{});
+  /* decodes run one at a time; what the viewer is waiting for (urgent) goes first, background preloads wait */
+  const dq=[],pend=new Map();let drun=false;
+  async function pump(){if(drun)return;drun=true;while(dq.length){const it=dq.shift();pend.delete(it.k);try{it.res(await it.fn())}catch(e){it.rej(e)}}drun=false}
+  function enq(k,fn,urgent){const prev=pend.get(k);if(prev){if(urgent){const i=dq.indexOf(prev.it);if(i>0){dq.splice(i,1);dq.unshift(prev.it)}}return prev.pm}
+    let it;const pm=new Promise((res,rej)=>{it={k,fn,res,rej}});pend.set(k,{it,pm});urgent?dq.unshift(it):dq.push(it);pump();return pm}
+  function tex(p,urgent){const k=kOf(p);if(cache.has(k)){if(urgent&&pend.has(k))enq(k,null,true);return cache.get(k)}
+    const pm=enq(k,()=>decode(p),urgent);pm.then(t=>{ready.add(k);upgrade(p,t)},()=>{});
     cache.set(k,pm);pm.catch(()=>cache.delete(k));return pm}
   /* a small preview of each panorama (exported web app) shows at once; the full image replaces it when decoded */
   const ready=new Set(),low=new Map();
   function lowTex(p){if(!cfg.imgLow)return null;if(!low.has(kOf(p))){const pm=decode(p,cfg.imgLow);low.set(kOf(p),pm);pm.catch(()=>low.delete(kOf(p)))}return low.get(kOf(p))}
-  async function fastTex(p){if(ready.has(kOf(p))||!cfg.imgLow)return tex(p);const full=tex(p),lo=lowTex(p);
+  async function fastTex(p){if(ready.has(kOf(p))||!cfg.imgLow)return tex(p,true);const full=tex(p,true),lo=lowTex(p);
     try{return await Promise.race([full,lo.then(t=>t,()=>full)])}catch(e){return full}}
   function upgrade(p,t){for(const s of sph)if(s.userData.key===kOf(p)&&s.material.uniforms.map.value!==t)s.material.uniforms.map.value=t}
   let preT=0;
