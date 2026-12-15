@@ -129,7 +129,7 @@ const CSS=`
 .ov-kpb:hover{transform:translateY(-2px)}
 .ov-kp{display:block;cursor:zoom-in;border-radius:12px}
 .ov-kpb::after{content:"Plan";display:block;text-align:center;font-size:10px;font-weight:600;letter-spacing:.08em;margin-top:5px;color:var(--mute)}
-.hs{all:unset;position:absolute;pointer-events:auto;cursor:pointer;background:rgba(255,255,255,.82);color:${NAVY};border:1px solid rgba(255,255,255,.9);border-radius:999px;padding:8px 15px;font-weight:600;font-size:13px;white-space:nowrap;-webkit-box-shadow:0 8px 24px rgba(0,22,65,.25);transition:background .2s,color .2s}
+.hs{all:unset;position:absolute;left:0;top:0;will-change:transform;pointer-events:auto;cursor:pointer;background:rgba(255,255,255,.82);color:${NAVY};border:1px solid rgba(255,255,255,.9);border-radius:999px;padding:8px 15px;font-weight:600;font-size:13px;white-space:nowrap;-webkit-box-shadow:0 8px 24px rgba(0,22,65,.25);transition:background .2s,color .2s}
 .hs.door{font-size:14px;padding:9px 17px}
 .hs.door::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:${GOLD};margin-right:8px;vertical-align:1px}
 .hs.dot{padding:6px 12px;font-size:12px}
@@ -274,7 +274,7 @@ export function createViewer(cfg){
 
   /* renderer */
   const cv=q('c');
-  const r=new THREE.WebGLRenderer({canvas:cv,antialias:true});r.setPixelRatio(Math.min(devicePixelRatio,2));
+  const r=new THREE.WebGLRenderer({canvas:cv,antialias:devicePixelRatio<1.5,powerPreference:'high-performance'});r.setPixelRatio(Math.min(devicePixelRatio,LOW?1.5:2));
   const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(72,1,.05,500);cam.rotation.order='YXZ';
   const sph=[],geo=new THREE.SphereGeometry(100,96,64);
   for(let i=0;i<2;i++){const m=new THREE.Mesh(geo,new THREE.ShaderMaterial({uniforms:{map:{value:null},op:{value:1}},vertexShader:PV_VS,fragmentShader:PV_FS,side:THREE.BackSide,transparent:true,depthWrite:false,depthTest:false}));m.visible=false;m.renderOrder=i;scene.add(m);sph.push(m)}
@@ -549,7 +549,7 @@ export function createViewer(cfg){
       if(!cancelEx&&!err){say('Finishing the file…',1);await enc.flush()}
     }catch(e){err=e}
     try{enc.close()}catch(e){}
-    st.rec=null;st.exporting=false;sph[1].visible=false;r.setPixelRatio(Math.min(devicePixelRatio,2));resize();
+    st.rec=null;st.exporting=false;sph[1].visible=false;r.setPixelRatio(dprNow);resize();
     if(keep.cur){await show(keep.cur,keep.yaw);st.pitch=keep.pitch;st.fov=keep.fov}else sph[0].visible=false
     pd.hidden=true;
     if(cancelEx){toast('Video export cancelled.');return}
@@ -578,7 +578,7 @@ export function createViewer(cfg){
     await play();
     if(brandIO){st.rec.mode='outro';st.rec.m0=performance.now();await wait(OUTRO*1000)}else await wait(400);
     const done=new Promise(res=>mr.onstop=res);mr.stop();await done;stream.getTracks().forEach(t=>t.stop());
-    st.rec=null;ov.classList.remove('rec');q('recbar').hidden=true;r.setPixelRatio(Math.min(devicePixelRatio,2));resize();
+    st.rec=null;ov.classList.remove('rec');q('recbar').hidden=true;r.setPixelRatio(dprNow);resize();
     const blob=new Blob(chunks,{type:mime.split(';')[0]}),ext=mime.startsWith('video/mp4')?'mp4':'webm';
     const name=(data.title||'Tour').replace(/[^\w\- ]+/g,'').trim().replace(/\s+/g,'_')+'_O_West_walkthrough.'+ext;
     if(lastVid)URL.revokeObjectURL(lastVid.url);lastVid={blob,name,url:URL.createObjectURL(blob)};
@@ -640,13 +640,20 @@ export function createViewer(cfg){
     cam.fov=st.fov;cam.updateProjectionMatrix();cam.rotation.set(st.pitch,st.yaw,0);cam.updateMatrixWorld();
     const pulse=.5+.5*Math.sin(now/420),W=innerWidth,Hh=innerHeight;
     for(const h of st.hs){if(h.fill)h.fill.material.opacity=h===st.hover?Math.min(.6,h.base*2.4):h.base*(.75+.5*pulse);
-      if(h.par){const c=h.par.sc;if(!c){h.el.style.display='none';continue}let y=c.y-(h.k+1)*44;if(y<90)y=c.y+(h.k+1)*44+4;h.el.style.display='';h.el.style.left=c.x+'px';h.el.style.top=y+'px';h.el.style.transform='translate(-50%,-100%)';continue}
+      if(h.par){const c=h.par.sc;if(!c){place(h,null);continue}let y=c.y-(h.k+1)*44;if(y<90)y=c.y+(h.k+1)*44+4;place(h,c.x,y,'-100%');continue}
       tv.copy(h.top);h.g.localToWorld(tv);tv.project(cam);
       if(!h.floor&&tv.z<=1&&tv.y>.75){tv.set(0,0,0);h.g.localToWorld(tv);tv.project(cam);if(tv.z<=1)tv.y=Math.min(.75,Math.max(-.6,tv.y+.2))}
-      if(tv.z>1||Math.abs(tv.x)>1.1||Math.abs(tv.y)>1.1){h.el.style.display='none';h.sc=null}else{const x=Math.min(W-100,Math.max(100,(tv.x*.5+.5)*W)),y=Math.max(100,(-tv.y*.5+.5)*Hh);h.sc={x,y};h.el.style.display='';h.el.style.left=x+'px';h.el.style.top=y+'px';h.el.style.transform=h.floor?'translate(-50%,8px)':'translate(-50%,-100%)'}}
-    r.render(scene,cam);
+      if(tv.z>1||Math.abs(tv.x)>1.1||Math.abs(tv.y)>1.1){h.sc=null;place(h,null)}else{const x=Math.min(W-100,Math.max(100,(tv.x*.5+.5)*W)),y=Math.max(100,(-tv.y*.5+.5)*Hh);h.sc={x,y};place(h,x,y,h.floor?'8px':'-100%')}}
+    r.render(scene,cam);adapt(dt);
     if(st.rec)composite();
-    else if(kg){kg.clearRect(0,0,kp.width,kp.height);drawPlan(kg,ks);drawBig()}}
+    else if(kg){const sig=(st.cur?st.cur.id:'')+'|'+st.yaw.toFixed(2)+'|'+kp.width+'|'+data.points.length+'|'+(q('kdlg').hidden?0:kbig.width);if(sig!==kpSig){kpSig=sig;kg.clearRect(0,0,kp.width,kp.height);drawPlan(kg,ks);drawBig()}}}
+  let kpSig='';
+  function place(h,x,y,dy){if(x==null){if(h.vis!==false){h.el.style.display='none';h.vis=false}return}
+    if(h.vis!==true){h.el.style.display='';h.vis=true}const k=Math.round(x)+','+Math.round(y)+dy;if(h.pk===k)return;h.pk=k;h.el.style.transform=`translate3d(${Math.round(x)}px,${Math.round(y)}px,0) translate(-50%,${dy})`}
+  /* resolution follows the machine: if frames run slow for a few seconds, draw at a lower pixel ratio */
+  let dprNow=Math.min(devicePixelRatio,LOW?1.5:2),slowT=0,fastT=0;
+  function adapt(dt){if(st.exporting||st.rec)return;if(dt>.026)slowT+=dt;else slowT=Math.max(0,slowT-dt*.5);
+    if(slowT>1.5&&dprNow>1){dprNow=Math.max(1,dprNow-.25);r.setPixelRatio(dprNow);r.setSize(innerWidth,innerHeight,false);slowT=0}}
 
   async function openFirst(){const s0=shots()[0];if(!s0){q('start').hidden=false;return}const p=byId(s0.p);
     q('fade').style.opacity=1;loading(true,'Loading '+roomName(roomOf(p))+'…');
